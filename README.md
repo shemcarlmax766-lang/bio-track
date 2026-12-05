@@ -17,7 +17,8 @@ pip install -r requirements.txt
 python server.py
 ```
 
-Open `http://localhost:8000`. Set `PORT` to change the listening port.
+Open `http://localhost:8000`. Set `PORT` to change the listening port. A short
+demonstration script is in [`docs/demo-walkthrough.md`](docs/demo-walkthrough.md).
 
 For a WSGI deployment:
 
@@ -144,6 +145,9 @@ never sends a full database dump. **Every answer is labelled** by how it was pro
 | Manual excerpts only | No provider configured or reachable; verbatim pages shown |
 | General AI explanation | Generated, but no manual in this hospital matched |
 | AI unavailable | The provider failed; the reason is stated |
+
+The images under `docs/screenshots/` were captured from an earlier, smaller demonstration
+dataset; they illustrate the responsive layout, not current record counts.
 
 Scanned-image PDFs need OCR, which is **not configured** — such uploads index zero pages and
 the app says so rather than pretending the manual is searchable.
