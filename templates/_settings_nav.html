@@ -1,0 +1,13 @@
+{# Sub-navigation shared by the administrator settings pages. #}
+{% set settings_links = [
+  ('admin.users', 'Users & roles'),
+  ('admin.departments', 'Departments'),
+  ('admin.categories', 'Equipment categories'),
+  ('admin.audit_log', 'Audit trail'),
+] %}
+<nav class="settings-nav" aria-label="Settings sections">
+  {% for endpoint, label in settings_links %}
+  <a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint }}">{{ label }}</a>
+  {% endfor %}
+  <a href="{{ url_for('dashboard.backup') }}" class="settings-download">Download backup</a>
+</nav>

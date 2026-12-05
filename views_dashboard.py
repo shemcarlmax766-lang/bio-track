@@ -238,14 +238,54 @@ def index():
             )
         )
 
-    maintenance_completion = query(
-        f"""SELECT strftime('%Y-%m', m.performed_at) AS month, COUNT(*) AS n
-              FROM maintenance_records m JOIN equipment e ON e.id = m.equipment_id
-             WHERE m.hospital_id = ? AND m.performed_at >= ?
-             {scope_sql}{ef_sql}
-             GROUP BY month ORDER BY month""",
-        [hid, (date.today() - timedelta(days=180)).isoformat()] + scope_params + ef_params,
-    )
+    # Preventive-maintenance completions, zero-filled so the chart keeps a
+    # stable six-month axis instead of collapsing when a month has no records.
+    maint_rows = {
+        r["month"]: r["n"]
+        for r in query(
+            f"""SELECT strftime('%Y-%m', m.performed_at) AS month, COUNT(*) AS n
+                  FROM maintenance_records m JOIN equipment e ON e.id = m.equipment_id
+                 WHERE m.hospital_id = ? AND m.performed_at >= ?
+                 {scope_sql}{ef_sql}
+                 GROUP BY month ORDER BY month""",
+            [hid, (date.today() - timedelta(days=180)).isoformat()] + scope_params + ef_params,
+        )
+    }
+    maintenance_completion = [
+        {"label": first.strftime("%b"), "n": maint_rows.get(first.strftime("%Y-%m"), 0)}
+        for first in reversed(starts)
+    ]
+
+    # Department performance: reported faults against completed repairs.
+    def _dept_breakdown(table, date_column):
+        date_sql, date_params = _date_filter(filters, f"x.{date_column}")
+        return {
+            r["name"]: r["n"]
+            for r in query(
+                f"""SELECT COALESCE(d.name, 'Unassigned') AS name, COUNT(*) AS n
+                      FROM {table} x
+                      JOIN equipment e ON e.id = x.equipment_id
+                      LEFT JOIN departments d ON d.id = e.department_id
+                     WHERE x.hospital_id = ?{scope_sql}{ef_sql}{date_sql}
+                     GROUP BY d.name""",
+                [hid] + scope_params + ef_params + date_params,
+            )
+        }
+
+    faults_by_dept = _dept_breakdown("fault_reports", "reported_at")
+    repairs_by_dept = _dept_breakdown("repair_records", "repair_date")
+    perf = {}
+    for name, n in faults_by_dept.items():
+        perf.setdefault(name, {"name": name, "faults": 0, "repairs": 0})["faults"] = n
+    for name, n in repairs_by_dept.items():
+        perf.setdefault(name, {"name": name, "faults": 0, "repairs": 0})["repairs"] = n
+    dept_performance = sorted(
+        perf.values(), key=lambda row: (-(row["faults"] + row["repairs"]), row["name"])
+    )[:5]
+    for row in dept_performance:
+        base = max(row["faults"], row["repairs"], 1)
+        row["faults_pct"] = round(row["faults"] / base * 100, 1)
+        row["repairs_pct"] = round(row["repairs"] / base * 100, 1)
 
     recent_faults = query(
         f"""SELECT f.*, e.name AS equipment_name, d.name AS department_name
@@ -320,9 +360,11 @@ def index():
             "faults": fault_counts,
             "repairs": repair_counts,
             "status": by_status,
-            "maintenance": [{"month": r["month"], "n": r["n"]} for r in maintenance_completion],
+            "maintenance": maintenance_completion,
             "departments": [{"name": r["name"], "n": r["n"]} for r in dept_dist],
         },
+        maintenance_completion=maintenance_completion,
+        dept_performance=dept_performance,
         recent_faults=recent_faults,
         due_soon=due_soon,
         low_stock=low_stock,

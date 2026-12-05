@@ -60,6 +60,41 @@
   </div>
 </div>
 
+<div class="grid grid-4" style="margin-bottom:16px">
+  <a class="metric metric-plain" href="{{ url_for('faults.fault_list') }}">
+    <div class="metric-ico">{{ icon('fault', 22) }}</div>
+    <div class="metric-body">
+      <span class="metric-label">Open Fault Reports</span>
+      <span class="metric-value">{{ metrics.open_faults }}</span>
+      <span class="metric-foot">Unresolved across the hospital</span>
+    </div>
+  </a>
+  <a class="metric metric-plain" href="{{ url_for('maintenance.maintenance_list') }}">
+    <div class="metric-ico">{{ icon('calendar', 22) }}</div>
+    <div class="metric-body">
+      <span class="metric-label">Upcoming Maintenance</span>
+      <span class="metric-value">{{ metrics.upcoming }}</span>
+      <span class="metric-foot">Due in the next 30 days</span>
+    </div>
+  </a>
+  <div class="metric metric-plain">
+    <div class="metric-ico">{{ icon('clock', 22) }}</div>
+    <div class="metric-body">
+      <span class="metric-label">Avg. Repair Turnaround</span>
+      <span class="metric-value">{{ metrics.avg_turnaround_hours }}<small style="font-size:.5em;font-weight:600"> h</small></span>
+      <span class="metric-foot">Closed work orders, open to close</span>
+    </div>
+  </div>
+  <div class="metric metric-plain">
+    <div class="metric-ico">{{ icon('chart', 22) }}</div>
+    <div class="metric-body">
+      <span class="metric-label">Recorded Downtime</span>
+      <span class="metric-value">{{ metrics.downtime_hours }}<small style="font-size:.5em;font-weight:600"> h</small></span>
+      <span class="metric-foot">Sum of closed work orders</span>
+    </div>
+  </div>
+</div>
+
 <div class="grid grid-side-2" style="margin-bottom:16px">
   {# --- status donut --- #}
   <div class="card">
@@ -153,6 +188,86 @@
     </ul>
     {% else %}
     <p class="empty">Nothing due in the next 30 days.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-side-2" style="margin-bottom:16px">
+  <div class="card">
+    <div class="card-head">
+      <h2>Faults vs Repairs</h2>
+      <span class="card-note">Last 6 months</span>
+    </div>
+    {% set trend_max = ([1] + chart_data.faults + chart_data.repairs)|max %}
+    <div class="vchart" role="img" aria-label="Faults reported and repairs recorded per month">
+      {% for label in chart_data.months %}
+      {% set i = loop.index0 %}
+      <div class="col">
+        <div class="pair">
+          <span class="vb" style="height:{{ (chart_data.faults[i] / trend_max * 100)|round(1) }}%"
+                title="{{ label }} faults: {{ chart_data.faults[i] }}"></span>
+          <span class="vb alt" style="height:{{ (chart_data.repairs[i] / trend_max * 100)|round(1) }}%"
+                title="{{ label }} repairs: {{ chart_data.repairs[i] }}"></span>
+        </div>
+        <span class="lbl">{{ label }}</span>
+        <span class="val">{{ chart_data.faults[i] }}/{{ chart_data.repairs[i] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="vchart-legend">
+      <span><i style="background:var(--blue)"></i>Faults reported</span>
+      <span><i style="background:var(--teal)"></i>Repairs recorded</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Maintenance Completion</h2>
+      <span class="card-note">Last 6 months</span>
+    </div>
+    {% set m_max = ([1] + maintenance_completion|map(attribute='n')|list)|max %}
+    {% set m_total = maintenance_completion|map(attribute='n')|sum %}
+    <div class="vchart" role="img" aria-label="Completed preventive maintenance per month">
+      {% for m in maintenance_completion %}
+      <div class="col">
+        <div class="pair">
+          <span class="vb teal" style="height:{{ (m['n'] / m_max * 100)|round(1) }}%"
+                title="{{ m['label'] }}: {{ m['n'] }} completed"></span>
+        </div>
+        <span class="lbl">{{ m['label'] }}</span>
+        <span class="val">{{ m['n'] }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% if not m_total %}
+    <p class="empty" style="margin-top:6px">No preventive maintenance completed in this period.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Department Performance</h2>
+      <span class="card-note">Faults / repairs</span>
+    </div>
+    {% if dept_performance %}
+    <div class="perf">
+      {% for d in dept_performance %}
+      <div class="perf-row">
+        <span class="perf-name" title="{{ d.name }}">{{ d.name }}</span>
+        <span class="perf-bars">
+          <span class="pb" style="width:{{ d.faults_pct }}%" title="Faults: {{ d.faults }}"></span>
+          <span class="pb alt" style="width:{{ d.repairs_pct }}%" title="Repairs: {{ d.repairs }}"></span>
+        </span>
+        <span class="perf-n">{{ d.faults }} / {{ d.repairs }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="vchart-legend">
+      <span><i style="background:var(--blue)"></i>Faults</span>
+      <span><i style="background:var(--teal)"></i>Repairs</span>
+    </div>
+    {% else %}
+    <p class="empty">No fault or repair activity recorded for this period.</p>
     {% endif %}
   </div>
 </div>

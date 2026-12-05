@@ -1,6 +1,7 @@
 """Equipment inventory, QR labels, and PDF service manuals."""
 
 import os
+import re
 from datetime import date
 
 from flask import (
@@ -8,6 +9,7 @@ from flask import (
     Response,
     abort,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -500,6 +502,89 @@ def qr_report_entry(token):
     if user["hospital_id"] != row["hospital_id"]:
         abort(403)
     return redirect(url_for("faults.fault_new", equipment_id=row["id"]))
+
+
+# --------------------------------------------------------------------------
+# QR scanning (staff-facing camera scanner with manual fallback)
+# --------------------------------------------------------------------------
+@bp.get("/scan")
+@login_required
+def scan():
+    user = current_user()
+    return render_template(
+        "scan.html",
+        recent=query(
+            """SELECT id, name, asset_number, status FROM equipment
+                WHERE hospital_id = ? AND status != 'retired'{} 
+                ORDER BY updated_at DESC LIMIT 5""".format(
+                " AND department_id = ?" if user["role_code"] == "staff" else ""
+            ),
+            ([user["hospital_id"]] + (
+                [user["department_id"]] if user["role_code"] == "staff" else []
+            )),
+        ),
+    )
+
+
+def _scan_target(user, raw):
+    """Resolve a scanned QR payload, asset number or serial number to equipment."""
+    code = (raw or "").strip()
+    if not code:
+        return None, "Scan a QR code or enter an equipment code."
+    hospital_id = user["hospital_id"]
+    token = None
+    for pattern in (r"/q/([A-Za-z0-9_\-]+)", r"/equipment/(\d+)"):
+        match = re.search(pattern, code)
+        if match:
+            token = match.group(1)
+            break
+    query_text = token or code
+
+    row = query(
+        """SELECT id, name, asset_number, serial_number, status, department_id
+             FROM equipment WHERE hospital_id = ? AND qr_token = ?""",
+        (hospital_id, query_text),
+        one=True,
+    )
+    if row is None and query_text.isdigit():
+        row = query(
+            """SELECT id, name, asset_number, serial_number, status, department_id
+                 FROM equipment WHERE hospital_id = ? AND id = ?""",
+            (hospital_id, int(query_text)),
+            one=True,
+        )
+    if row is None:
+        row = query(
+            """SELECT id, name, asset_number, serial_number, status, department_id
+                 FROM equipment
+                WHERE hospital_id = ?
+                  AND (lower(asset_number) = lower(?) OR lower(serial_number) = lower(?))""",
+            (hospital_id, query_text, query_text),
+            one=True,
+        )
+    if row is None:
+        return None, "No equipment in this hospital matches that code."
+    if user["role_code"] == "staff" and row["department_id"] != user["department_id"]:
+        return None, ("This equipment belongs to another department. Hospital staff can "
+                      "only open equipment assigned to their own department.")
+    return row, None
+
+
+@bp.get("/api/scan/resolve")
+@login_required
+def scan_resolve():
+    row, error = _scan_target(current_user(), request.args.get("code", ""))
+    if error:
+        return jsonify({"ok": False, "error": error}), 404
+    audit("equipment.scan", "equipment", row["id"], f"Scanned code resolved: {row['name']}")
+    return jsonify({
+        "ok": True,
+        "name": row["name"],
+        "asset_number": row["asset_number"],
+        "status": row["status"],
+        "url": url_for("equipment.equipment_detail", eid=row["id"]),
+        "report_url": url_for("faults.fault_new", equipment_id=row["id"]),
+    })
 
 
 # --------------------------------------------------------------------------

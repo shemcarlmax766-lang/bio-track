@@ -38,8 +38,14 @@ All demo accounts use the password `BioTrack2026!`:
 | Hospital Staff | `staff@biotrack.ug` |
 | Biomedical Engineer (second assignee) | `engineer2@biotrack.ug` |
 
-The seeded hospital and its records are clearly marked demonstration data. **Do not enter
-patient-identifiable information** in fault descriptions, notes or photographs.
+The seeded hospital is clearly marked demonstration data and includes 25 equipment items,
+closed repair histories, preventive-maintenance schedules (including one overdue), spare-part
+ledgers and a demonstration service manual for BioAssist. **Do not enter patient-identifiable
+information** in fault descriptions, notes or photographs.
+
+The seeded service manual is a short training extract written for the demo — it is **not** a
+manufacturer document, and its title says so. Upload the real approved manual before relying on
+BioAssist for any clinical engineering decision.
 
 ## Tests
 
@@ -49,16 +55,21 @@ python -m unittest discover -s tests -v
 
 The suite runs against a temporary SQLite database and upload directory, so it never touches
 `data/`. It covers authentication and CSRF, session revocation, role boundaries and tenant
-isolation, equipment registration and QR codes, the fault → work order → repair →
-return-to-service workflow, maintenance scheduling rules, the spare-parts ledger, PDF/XLSX
-exports, the hospital-scoped backup, upload validation, BioAssist answer modes, and the audit
-trail.
+isolation, equipment registration and QR codes, QR scanning (including staff department
+scoping), the fault → work order → repair → return-to-service workflow, maintenance scheduling
+rules, the spare-parts ledger, dashboard analytics, settings navigation, PDF/XLSX exports, the
+hospital-scoped backup, upload validation, BioAssist answer modes, and the audit trail.
 
 ## What is implemented
 
 **Roles and access.** Three roles — Hospital Administrator, Biomedical Engineer, Hospital
 Staff — enforced server-side on every route, not just hidden in the navigation. Staff see only
 their own department's equipment and faults.
+
+**Navigation.** Role-aware sidebar and mobile tab bar. BioAssist is a first-class entry for
+engineers and administrators; staff get Scan QR. Administrator settings share a sub-navigation
+bar (users & roles, departments, equipment categories, audit trail, backup download) so no
+management page is reachable only by typing a URL.
 
 **Security.** Server-side sessions, PBKDF2 password hashing, CSRF tokens on every
 state-changing request, login throttling with temporary lockout, HTTPS-aware `Secure` cookies,
@@ -71,9 +82,12 @@ serial, identification (asset) number, department, physical location, installati
 warranty dates, cost in UGX, operational status, assigned engineer, maintenance dates,
 photograph and notes. Twelve standard categories plus administrator-defined ones.
 
-**QR codes.** Every item gets a unique QR token and a printable label. The public scan page
-shows a deliberately limited summary; reporting a fault requires sign-in, and staff may only
-report for their own department.
+**QR codes and scanning.** Every item gets a unique QR token and a printable label. The public
+scan page shows a deliberately limited summary; reporting a fault requires sign-in, and staff
+may only report for their own department. Staff also get an in-app **Scan QR** page that uses
+the browser `BarcodeDetector` API where supported, resolves a scanned label link, asset number
+or serial number through a hospital-scoped endpoint, and always offers manual code entry as a
+fallback (for example on browsers without camera barcode support).
 
 **Faults and repairs.** Report with severity and optional photograph; engineer reviews,
 assigns, records findings and diagnosis, opens a linked work order, documents the repair and
@@ -91,9 +105,10 @@ verification before return to service.
 reasoned signed corrections, running balances, atomic transactions that refuse to go negative,
 and low-stock notifications.
 
-**Dashboard and reporting.** Equipment counts and status distribution, overdue/upcoming
-maintenance, open faults, average turnaround and recorded downtime, department distribution,
-and a six-month faults-vs-repairs trend. Filters by department, category and date range. Seven
+**Dashboard and reporting.** Equipment counts and status distribution; overdue and upcoming
+maintenance; open faults; average repair turnaround; recorded downtime; department equipment
+distribution; and six-month charts for fault reports, faults vs repairs, maintenance
+completion and department performance. Filters by department, category and date range. Seven
 reports (inventory, condition, maintenance, faults, repairs, monthly activity, spare parts)
 preview on screen and export to PDF and Excel.
 

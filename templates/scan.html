@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Scan equipment{% endblock %}
+{% block body %}
+<div class="page-head">
+  <div>
+    <h1>Scan equipment QR</h1>
+    <p class="lead">Point the camera at a BioTrack label, or enter the asset number printed
+      underneath it.</p>
+  </div>
+  <div class="head-actions">
+    <a class="btn btn-ghost" href="{{ url_for('equipment.equipment_list') }}">My department equipment</a>
+  </div>
+</div>
+
+<div class="notice notice-info" style="margin-bottom:14px">
+  <span>Scanning opens the equipment record and its permitted details. Reporting a fault and
+    other sensitive actions still require your signed-in account and role permissions. Camera
+    scanning needs a browser with <code>BarcodeDetector</code> support (Chrome on Android,
+    recent Chrome/Edge on desktop) and a secure connection.</span>
+</div>
+
+<div class="scan-layout">
+  <div class="card">
+    <div class="card-head"><h2>Camera scanner</h2></div>
+    <div class="scan-stage" data-scan-stage>
+      <video data-scan-video playsinline muted hidden></video>
+      <div class="scan-idle" data-scan-idle>
+        {{ icon('qr', 46) }}
+        <p style="margin:6px 0 0">The camera is off. Start it when you are ready to scan a
+          label.</p>
+      </div>
+      <div class="scan-reticle" data-scan-reticle hidden></div>
+    </div>
+    <div class="scan-controls">
+      <button class="btn btn-primary" type="button" data-scan-start>Start camera</button>
+      <button class="btn btn-ghost" type="button" data-scan-stop hidden>Stop camera</button>
+    </div>
+    <p class="scan-status" data-scan-status aria-live="polite"></p>
+
+    <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+    <form class="form-grid" data-scan-manual>
+      <div class="field full">
+        <label for="scan-code">Equipment code, asset number or QR link</label>
+        <input type="text" id="scan-code" name="code" autocomplete="off"
+               placeholder="e.g. ICU-PM-007">
+      </div>
+      <div class="field full">
+        <button class="btn btn-navy" type="submit">Open equipment record</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h2>Recently updated equipment</h2></div>
+      {% if recent %}
+      <ul class="scan-recent">
+        {% for e in recent %}
+        <li>
+          <span class="pill pill-{{ e['status'] }}">{{ e['status']|label }}</span>
+          <span style="min-width:0">
+            <a href="{{ url_for('equipment.equipment_detail', eid=e['id']) }}">{{ e['name'] }}</a><br>
+            <small>{{ e['asset_number'] or 'No asset number' }}</small>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">No equipment is registered for your department yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>How scanning works</h2></div>
+      <ol style="margin:0;padding-left:18px;font-size:.84rem;color:var(--muted);line-height:1.7">
+        <li>Every registered item has a unique QR label (print it from the equipment record).</li>
+        <li>Scanning identifies the equipment and shows the information your role permits.</li>
+        <li>To report a fault, open the record and choose <strong>Report fault</strong>.</li>
+        <li>If the camera is unavailable, type the asset number above — the same checks apply.</li>
+      </ol>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scan.js') }}" defer></script>{% endblock %}

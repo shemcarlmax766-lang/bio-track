@@ -906,6 +906,84 @@ class RouteCrawlTests(BaseCase):
         self.assertEqual(failures, [])
 
 
+class ScanTests(BaseCase):
+    """QR scanning: staff-only department scoping and payload parsing."""
+
+    def test_scan_page_requires_sign_in(self):
+        self.assertEqual(self.client.get("/scan").status_code, 302)
+
+    def test_staff_resolves_own_department_asset_number(self):
+        self.login("staff@biotrack.ug")
+        response = self.client.get("/api/scan/resolve?code=ICU-PM-007")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["asset_number"], "ICU-PM-007")
+        self.assertIn("/equipment/", payload["url"])
+
+    def test_staff_cannot_resolve_other_department(self):
+        self.login("staff@biotrack.ug")
+        response = self.client.get("/api/scan/resolve?code=RAD-XR-001")
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("another department", response.get_json()["error"])
+
+    def test_full_qr_link_payload_resolves(self):
+        self.login("engineer@biotrack.ug")
+        conn = self.db()
+        try:
+            row = conn.execute(
+                "SELECT qr_token FROM equipment WHERE asset_number = 'ICU-PM-007'"
+            ).fetchone()
+        finally:
+            conn.close()
+        payload = f"https://biotrack.example/q/{row['qr_token']}"
+        response = self.client.get(f"/api/scan/resolve?code={payload}")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["asset_number"], "ICU-PM-007")
+
+    def test_unknown_code_is_rejected(self):
+        self.login("engineer@biotrack.ug")
+        self.assertEqual(
+            self.client.get("/api/scan/resolve?code=NOT-A-REAL-CODE").status_code, 404
+        )
+
+
+class DashboardAnalyticsTests(BaseCase):
+    def test_dashboard_shows_turnaround_downtime_and_charts(self):
+        self.login("admin@biotrack.ug")
+        page = self.client.get("/").get_data(as_text=True)
+        for label in ("Open Fault Reports", "Upcoming Maintenance",
+                      "Avg. Repair Turnaround", "Recorded Downtime",
+                      "Faults vs Repairs", "Maintenance Completion",
+                      "Department Performance"):
+            self.assertIn(label, page)
+
+    def test_dashboard_filters_render(self):
+        self.login("admin@biotrack.ug")
+        response = self.client.get("/?department=3&start=2026-01-01&end=2026-12-31")
+        self.assertEqual(response.status_code, 200)
+
+    def test_regional_settings_pages_are_linked(self):
+        self.login("admin@biotrack.ug")
+        page = self.client.get("/admin/users").get_data(as_text=True)
+        self.assertIn('href="/admin/departments"', page)
+        self.assertIn('href="/admin/categories"', page)
+        self.assertIn('href="/admin/audit"', page)
+
+
+class NavigationTests(BaseCase):
+    def test_bioassist_is_in_engineer_navigation(self):
+        self.login("engineer@biotrack.ug")
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('href="/bioassist"', page)
+
+    def test_staff_navigation_offers_scanning(self):
+        self.login("staff@biotrack.ug")
+        page = self.client.get("/").get_data(as_text=True)
+        self.assertIn('href="/scan"', page)
+        self.assertNotIn('href="/bioassist"', page)
+
+
 class MediaScopeTests(BaseCase):
     def test_unrelated_path_is_not_served(self):
         self.login("admin@biotrack.ug")

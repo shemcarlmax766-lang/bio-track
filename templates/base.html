@@ -45,6 +45,11 @@
     {{ navlink('maintenance.maintenance_list', 'maintenance', 'Maintenance') }}
     {{ navlink('admin.parts', 'parts', 'Spare Parts') }}
     {% endif %}
+    {% if role in ('engineer', 'administrator') %}
+    {{ navlink('bioassist.bioassist', 'spark', 'BioAssist') }}
+    {% else %}
+    {{ navlink('equipment.scan', 'qr', 'Scan QR') }}
+    {% endif %}
     {{ navlink('reports.reports_index', 'reports', 'Reports') }}
     {% if role == 'administrator' %}
     {{ navlink('admin.users', 'settings', 'Settings') }}
@@ -133,6 +138,9 @@
     <a href="{{ url_for('dashboard.index') }}" class="{{ 'on' if request.endpoint == 'dashboard.index' }}">{{ icon('home', 21) }}<span>Home</span></a>
     <a href="{{ url_for('equipment.equipment_list') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('equipment.') }}">{{ icon('equipment', 21) }}<span>Equipment</span></a>
     <a href="{{ url_for('faults.fault_list') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('faults.') }}">{{ icon('fault', 21) }}<span>Faults</span></a>
+    {% if role == 'staff' %}
+    <a href="{{ url_for('equipment.scan') }}" class="{{ 'on' if request.endpoint == 'equipment.scan' }}">{{ icon('qr', 21) }}<span>Scan</span></a>
+    {% endif %}
     <button type="button" data-nav-toggle>{{ icon('more', 21) }}<span>More</span></button>
   </nav>
 </div>
